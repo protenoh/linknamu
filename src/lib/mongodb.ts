@@ -1,4 +1,17 @@
+import dns from "node:dns";
 import { MongoClient } from "mongodb";
+
+// mongodb+srv:// 주소는 DNS SRV 조회가 필요합니다. PC의 DNS 설정 때문에 조회가 실패하면
+// .env.local에 MONGODB_DNS_SERVERS=8.8.8.8,1.1.1.1 처럼 사용할 DNS 서버를 지정할 수 있습니다.
+function applyDnsServers() {
+  const servers = process.env.MONGODB_DNS_SERVERS?.split(",")
+    .map((server) => server.trim())
+    .filter(Boolean);
+  if (!servers?.length) return;
+  // MongoDB 드라이버는 dns.promises를 쓰는데, dns.setServers만으로는 바로 반영되지 않아 둘 다 지정합니다.
+  dns.setServers(servers);
+  dns.promises.setServers(servers);
+}
 
 const globalForMongo = globalThis as unknown as {
   _mongoClientPromise?: Promise<MongoClient>;
@@ -13,7 +26,14 @@ export function getMongoClient(): Promise<MongoClient> | null {
   if (!uri) return null;
 
   if (!globalForMongo._mongoClientPromise) {
-    globalForMongo._mongoClientPromise = new MongoClient(uri).connect();
+    applyDnsServers();
+    globalForMongo._mongoClientPromise = new MongoClient(uri)
+      .connect()
+      .catch((error) => {
+        // 실패한 연결을 캐시해 두면 이후 요청이 계속 실패하므로, 다음 요청에서 다시 시도하게 합니다.
+        globalForMongo._mongoClientPromise = undefined;
+        throw error;
+      });
   }
   return globalForMongo._mongoClientPromise;
 }
