@@ -6,6 +6,10 @@ import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
+  images: {
+    // 프로필 사진 플레이스홀더 이미지
+    remotePatterns: [{ protocol: "https", hostname: "placehold.co" }],
+  },
 };
 
 export default nextConfig;
